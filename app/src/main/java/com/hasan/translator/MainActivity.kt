@@ -3,7 +3,6 @@ package com.hasan.translator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.widget.EditText
@@ -17,9 +16,9 @@ import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
-import com.googlecode.tesseract.android.TessBaseAPI
-import java.io.File
-import java.io.FileOutputStream
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 class MainActivity : AppCompatActivity() {
 
@@ -75,7 +74,6 @@ class MainActivity : AppCompatActivity() {
 
         updateDirectionUi()
         prepareModels()
-        copyTessDataIfNeeded()
 
         btnSwap.setOnClickListener {
             isArToEn = !isArToEn
@@ -182,65 +180,27 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
-    private fun copyTessDataIfNeeded() {
-        val tessDir = File(filesDir, "tessdata")
-        if (!tessDir.exists()) tessDir.mkdirs()
-
-        listOf("ara.traineddata", "eng.traineddata").forEach { fileName ->
-            val outFile = File(tessDir, fileName)
-            if (!outFile.exists()) {
-                try {
-                    assets.open("tessdata/$fileName").use { input ->
-                        FileOutputStream(outFile).use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                } catch (_: Exception) {
-                }
-            }
-        }
-    }
-
     private fun extractAndTranslateImage(uri: Uri) {
         tvOutput.text = "جاري قراءة النص من الصورة..."
-        Thread {
-            try {
-                val inputStream = contentResolver.openInputStream(uri)
-                val bitmap = BitmapFactory.decodeStream(inputStream)
-                inputStream?.close()
-
-                if (bitmap == null) {
-                    runOnUiThread { tvOutput.text = "تعذر فتح الصورة." }
-                    return@Thread
-                }
-
-                val tess = TessBaseAPI()
-                val lang = if (isArToEn) "ara+eng" else "eng+ara"
-                val initialized = tess.init(filesDir.absolutePath, lang)
-                if (!initialized) {
-                    tess.recycle()
-                    runOnUiThread { tvOutput.text = "تعذر تهيئة محرك قراءة الصور." }
-                    return@Thread
-                }
-
-                tess.setImage(bitmap)
-                val extractedText = tess.utF8Text?.trim().orEmpty()
-                tess.recycle()
-
-                runOnUiThread {
-                    if (extractedText.isEmpty()) {
+        try {
+            val image = InputImage.fromFilePath(this, uri)
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            recognizer.process(image)
+                .addOnSuccessListener { visionText ->
+                    val detected = visionText.text.trim()
+                    if (detected.isEmpty()) {
                         tvOutput.text = "لم يتم العثور على نص واضح في الصورة."
                     } else {
-                        etInput.setText(extractedText)
-                        translateText(extractedText)
+                        etInput.setText(detected)
+                        translateText(detected)
                     }
                 }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    tvOutput.text = "خطأ في قراءة الصورة: ${e.localizedMessage}"
+                .addOnFailureListener { e ->
+                    tvOutput.text = "تعذر قراءة الصورة: ${e.localizedMessage}"
                 }
-            }
-        }.start()
+        } catch (e: Exception) {
+            tvOutput.text = "خطأ في فتح الصورة: ${e.localizedMessage}"
+        }
     }
 
     override fun onDestroy() {
