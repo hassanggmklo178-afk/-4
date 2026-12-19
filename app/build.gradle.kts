@@ -29,18 +29,12 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-
-
-
+}
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
-
-    // ترجمة ثنائية الاتجاه بدون إنترنت (AR <-> EN)
     implementation("com.google.mlkit:translate:17.0.3")
-
-    // محرك OCR عربي + إنجليزي بدون إنترنت
     implementation("com.google.mlkit:text-recognition:16.0.1")
 }
